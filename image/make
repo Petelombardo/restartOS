@@ -194,6 +194,8 @@ do
 done
 
 echo $VERSION > /mnt/restartos/version
+# Board name for the MOTD (the initrd copies it to /etc/restartos-board)
+[ -n "$BOARDNAME" ] && echo "$BOARDNAME" > /mnt/restartos/board
 if [ $USEUINITRD -eq 1 ]; then
 	mkimage -A arm -T ramdisk -C none -n uInitrd -d initrd.img /mnt/restartos/$INITRDNAME || {
 		echo "ERROR: mkimage failed writing $INITRDNAME (partition full?)"; df -h /mnt/restartos

@@ -98,9 +98,16 @@ else
 fi
 
 # --- Board name and version line ---
-# Keep BOARD_NAME from Armbian files; only special-case RPi4 model tweak.
-if [[ "${BOARD:-}" == "rpi4b" ]]; then
-	BOARD_NAME="$(tr '\0' '\n' < /proc/device-tree/model | sed -E 's/ Rev [0-9.]+$//')"
+# restartOS images run on many boards, so /etc/armbian-release's BOARD_NAME (one
+# board) is only the last resort: the name the image was built for (BOARDNAME in
+# the board config; the initrd copies it here from the boot media), else what the
+# hardware calls itself (device tree on ARM boards, DMI on UEFI/ACPI machines).
+if [[ -s /etc/restartos-board ]]; then
+	BOARD_NAME="$(head -n 1 /etc/restartos-board)"
+elif [[ -r /proc/device-tree/model ]]; then
+	BOARD_NAME="$(tr -d '\0' < /proc/device-tree/model | sed -E 's/ Rev [0-9.]+$//')"
+elif [[ -s /sys/class/dmi/id/product_name ]]; then
+	BOARD_NAME="$(cat /sys/class/dmi/id/product_name)"
 fi
 
 # Preserve Armbian VERSION; if it ends with "trunk", show "rolling"

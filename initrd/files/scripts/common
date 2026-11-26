@@ -1,4 +1,6 @@
 cp /drive/version ${rootmnt}/etc/
 cp /drive/changelog ${rootmnt}/etc/
+# board name from the board config (BOARDNAME), shown by the MOTD
+[ -f /drive/board ] && cp /drive/board ${rootmnt}/etc/restartos-board
 
 umount /drive

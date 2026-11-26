@@ -194,6 +194,8 @@ FILESYSTEM="ext4"                  # fat | ext2 | ext4 (label: restartos)
 INITRDNAME="/boot/uInitrd-6.18.54-ophub"   # where boot.scr loads the initrd from
 USEUINITRD=1                       # wrap initrd.img with mkimage
 TESTBUILD=1                        # appends -test to the name
+#BOARDNAME="Orange Pi 5B"          # MOTD board name (written to the media as board);
+                                   # default: the device-tree model / DMI product name
 #MBTYPE=MSDOS                      # default GPT
 #EXTRACMDS="..."                   # run with the partition still mounted
 #MKFSOPTS="-O ^orphan_file"

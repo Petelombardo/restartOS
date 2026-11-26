@@ -5,7 +5,8 @@
 #   initrd.img   from initrd/build-initrd <kver>
 #   config       CUSTOMNAME, MODULES (kernel version), PACKAGES, TESTBUILD, and
 #                optionally KERNEL (default /boot/vmlinuz-$MODULES), INITRD
-#                (default ./initrd.img), APPEND (extra kernel command line)
+#                (default ./initrd.img), APPEND (extra kernel command line),
+#                BOARDNAME (name shown in the MOTD)
 # Output: /builds/restartOS-$CUSTOMNAME.iso
 # Boot assets come from the host's Debian packages, nothing binary is kept here:
 #   apt install xorriso isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin mtools dosfstools
@@ -133,6 +134,10 @@ rm -r "$WORK/usb"
 GRAFTS=("isolinux/vmlinuz64=$KERNEL" "isolinux/initrd.img=$INITRD"
 	"$(basename $MODULESIMG)=$MODULESIMG"
 	"version=/builds/restartOS/version" "changelog=/builds/restartOS/changelog")
+if [ -n "$BOARDNAME" ]; then   # board name for the MOTD, like make's board file
+	echo "$BOARDNAME" > "$WORK/board"
+	GRAFTS+=("board=$WORK/board")
+fi
 for PACKAGE in $PACKAGES; do
 	GRAFTS+=("$PACKAGE=/builds/packages/$PACKAGE")
 done

@@ -38,7 +38,7 @@ sudo ./initrd/build-initrd <kernel version> [output]
 | `files/scripts/usb` | `mountroot()`: waits up to 30s for the restartOS media (`find-linux`), mounts it at `/drive`, runs `loadsystem` and `common` |
 | `files/scripts/loadsystem` | sizes a tmpfs from free RAM (`memdisk=<MB>` on the kernel command line overrides), copies `system.img`, `system-modules-$(uname -r).img` and `static*.img` into it, loop-mounts them, orders the addon layers (`sort-packages`), mounts the overlay (upper/work in tmpfs) and makes it the root; the images stay visible read-only at `/mnt/boot`, the overlay at `/mnt/overlays` |
 | `files/scripts/sort-packages` | layer order: `static-addons-persistent` first, then each image's `scripts/order` (default 99) |
-| `files/scripts/common` | copies `version`/`changelog` from the media to `/etc`, unmounts it |
+| `files/scripts/common` | copies `version`/`changelog` from the media to `/etc` (and `board` to `/etc/restartos-board`, for the MOTD), unmounts it |
 | `files/scripts/cdrom` | the same from an ISO (`root=CDROM`) |
 | `files/bin/find-linux` | the media: `blkid -U 2FA0-F622` or `blkid -L restartos` |
 | `files/bin/find-cdrom`, `get-memory-default`, `totalmem` | helpers for the above |
