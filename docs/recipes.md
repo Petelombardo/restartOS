@@ -134,6 +134,10 @@ to always becomes `system.img`.
   Evidence (nmcli/ip state, wpa_supplicant's kernel stack, dmesg, journal) goes to
   `/var/log/wifi-watchdog/`. `/scripts/wifi-watchdog --check` checks once and makes no
   changes.
+* **SCTP blocked:** `overlay/etc/modprobe.d/sctp.conf` refuses to load `sctp`
+  (`install sctp /bin/false`), so no process, including one in a podman container,
+  can auto-load it by opening an SCTP socket (NGINX2Root, Nov 2026). Nothing in
+  restartOS uses SCTP. Remove the file only if you need SCTP and the kernel is fixed.
 * **Locale:** set in `overlay/etc/locale.conf`; `/etc/default/locale` must stay a symlink
   to it — trixie's systemd tmpfiles rule replaces it with that symlink at every boot, so
   a plain file there is lost and the desktop session ends up without UTF-8.
