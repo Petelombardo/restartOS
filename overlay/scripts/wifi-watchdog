@@ -1,0 +1,210 @@
+#!/bin/bash
+# restartOS Wi-Fi watchdog: recovers Wi-Fi that wedges without reconnecting.
+#
+# Seen on an MT7921U: the AP's group-key refresh fails, the AP deauths us, and
+# wpa_supplicant hangs in a kernel send. NetworkManager keeps saying
+# "connected", nothing reconnects, and only a reboot used to bring it back.
+#
+# Nothing here is tied to a network: every check is per Wi-Fi device that
+# NetworkManager manages, using that device's own default gateway (IPv4, else
+# IPv6) as learned at check time. A device that is disconnected, unavailable,
+# unmanaged or has its radio off is left alone, so being out of range or
+# turning Wi-Fi off on purpose never triggers anything. Boxes without Wi-Fi
+# just idle.
+#
+# Wi-Fi counts as unhealthy for a check when any of these holds:
+#   - wpa_supplicant is running but does not answer a D-Bus ping
+#   - NetworkManager does not answer nmcli
+#   - a device NM calls connected has no carrier
+#   - a device NM calls connected can't reach its gateway (ping, then arping
+#     for routers that drop ICMP); skipped when the device has no gateway
+#   - a device is stuck in "connecting"
+# After consecutive unhealthy checks (one per INTERVAL) it escalates:
+#   RESTART_AFTER  save evidence, restart wpa_supplicant + NetworkManager
+#   REBIND_AFTER   unbind/rebind the adapter (USB: re-authorize the device)
+#   REBOOT_AFTER   reboot, only if REBOOT=yes or /etc/wifi-watchdog.reboot
+#                  exists, and only once uptime > REBOOT_MIN_UPTIME
+#   REPEAT_AFTER   start the ladder over (e.g. the router itself is down)
+# Settings: /etc/default/wifi-watchdog. `wifi-watchdog --check` runs one
+# check and reports, without acting. Every command has a time limit, so a
+# hung network stack can't hang the watchdog.
+
+INTERVAL=60
+RESTART_AFTER=3
+REBIND_AFTER=5
+REBOOT_AFTER=8
+REPEAT_AFTER=10
+REBOOT=no
+REBOOT_MIN_UPTIME=1800
+EVIDENCE_DIR=/var/log/wifi-watchdog
+EVIDENCE_KEEP=20
+[ -r /etc/default/wifi-watchdog ] && . /etc/default/wifi-watchdog
+
+export LC_ALL=C
+log() { echo "wifi-watchdog: $*"; }
+t() { timeout -k 5 "$@"; }     # t <secs> cmd...: run with a hard limit
+
+nm_active() { systemctl -q is-active NetworkManager.service; }
+wpa_pid() { pidof -s wpa_supplicant; }
+
+# Wi-Fi devices NM manages: "dev<TAB>state" per line. Fails if nmcli hangs.
+wifi_devices() {
+	local out
+	out=$(t 15 nmcli -t -f DEVICE,TYPE,STATE device status) || return 1
+	awk -F: '$2 == "wifi" { print $1 "\t" $3 }' <<< "$out"
+}
+
+gateway_ok() {        # gateway_ok dev -> 0 reachable or no gateway, 1 unreachable
+	local dev=$1 gw
+	gw=$(ip -4 route show default dev "$dev" 2>/dev/null | awk '/via/ { print $3; exit }')
+	if [ -n "$gw" ]; then
+		for i in 1 2 3; do t 5 ping -n -q -c1 -W2 -I "$dev" "$gw" >/dev/null 2>&1 && return 0; done
+		# ICMP may be filtered; an ARP answer still proves the link carries traffic
+		command -v arping >/dev/null && t 8 arping -q -c2 -w4 -I "$dev" "$gw" >/dev/null 2>&1 && return 0
+		REASON="$dev: gateway $gw unreachable"; return 1
+	fi
+	gw=$(ip -6 route show default dev "$dev" 2>/dev/null | awk '/via/ { print $3; exit }')
+	if [ -n "$gw" ]; then
+		for i in 1 2 3; do t 5 ping -6 -n -q -c1 -W2 -I "$dev" "$gw" >/dev/null 2>&1 && return 0; done
+		REASON="$dev: gateway $gw unreachable"; return 1
+	fi
+	return 0
+}
+
+# Sets DEVS (devices worth acting on) and REASON; returns 1 when unhealthy.
+check() {
+	local list dev state pid
+	DEVS=() REASON=
+	nm_active || return 0
+	if ! list=$(wifi_devices); then
+		REASON="nmcli not answering"; return 1
+	fi
+	[ -n "$list" ] || return 0
+	[ "$(t 10 nmcli radio wifi 2>/dev/null)" = disabled ] && return 0
+
+	if pid=$(wpa_pid); then
+		# --auto-start=no: never D-Bus-activate wpa_supplicant just to ping it
+		if ! t 15 busctl --system --auto-start=no --timeout=10 call fi.w1.wpa_supplicant1 \
+			/fi/w1/wpa_supplicant1 org.freedesktop.DBus.Peer Ping >/dev/null 2>&1; then
+			REASON="wpa_supplicant (pid $pid) not answering D-Bus"
+		fi
+	fi
+
+	while IFS=$'\t' read -r dev state; do
+		case $state in
+		connected*)
+			DEVS+=("$dev")
+			[ -n "$REASON" ] && continue
+			if [ "$(cat /sys/class/net/"$dev"/carrier 2>/dev/null)" != 1 ]; then
+				REASON="$dev: NM says connected but there is no carrier"
+			else
+				gateway_ok "$dev"
+			fi ;;
+		connecting*)
+			DEVS+=("$dev")
+			[ -n "$REASON" ] || REASON="$dev: $state" ;;
+		*)	# disconnected / unavailable / unmanaged: nothing to recover,
+			# unless wpa_supplicant is hung (that can look like disconnected)
+			DEVS+=("$dev") ;;
+		esac
+	done <<< "$list"
+	[ -z "$REASON" ]
+}
+
+evidence() {
+	local f pid dev
+	mkdir -p "$EVIDENCE_DIR" || return
+	f=$EVIDENCE_DIR/$(date +%Y%m%d-%H%M%S).txt
+	{
+		echo "== $(date) $(uname -r) fail=$FAIL: $REASON"
+		echo "== nmcli device";        t 10 nmcli device status
+		echo "== nmcli general";       t 10 nmcli general status
+		echo "== ip addr";             t 5 ip addr
+		echo "== ip route";            t 5 ip route; t 5 ip -6 route
+		echo "== ip neigh";            t 5 ip neigh
+		for dev in "${DEVS[@]}"; do
+			echo "== $dev"
+			for a in operstate carrier; do echo "$a: $(cat /sys/class/net/$dev/$a 2>/dev/null)"; done
+			echo "device: $(readlink -f /sys/class/net/$dev/device 2>/dev/null)"
+			echo "driver: $(basename "$(readlink -f /sys/class/net/$dev/device/driver 2>/dev/null)")"
+		done
+		if pid=$(wpa_pid); then
+			echo "== wpa_supplicant $pid"
+			grep -E '^(State|Threads)' /proc/$pid/status
+			echo "wchan: $(cat /proc/$pid/wchan 2>/dev/null)"
+			cat /proc/$pid/stack 2>/dev/null
+		fi
+		echo "== dmesg (tail)";        t 10 dmesg -T | tail -n 80
+		echo "== journal (15 min)"
+		t 20 journalctl --no-pager -q --since -15min -u NetworkManager -u wpa_supplicant | tail -n 200
+	} > "$f" 2>&1
+	log "evidence saved to $f"
+	ls -1t "$EVIDENCE_DIR"/*.txt 2>/dev/null | tail -n +$((EVIDENCE_KEEP + 1)) | xargs -r rm -f
+}
+
+restart_stack() {
+	log "restarting wpa_supplicant and NetworkManager"
+	if ! t 60 systemctl restart wpa_supplicant.service NetworkManager.service; then
+		log "restart timed out, killing wpa_supplicant"
+		t 10 systemctl kill -s KILL wpa_supplicant.service
+		t 60 systemctl restart wpa_supplicant.service NetworkManager.service
+	fi
+}
+
+rebind_adapters() {
+	local dev path usb drv name
+	for dev in "${DEVS[@]}"; do
+		path=$(readlink -f /sys/class/net/"$dev"/device 2>/dev/null) || continue
+		[ -e "$path" ] || continue
+		# USB: walk up from the interface (1-1.2:1.0) to the device (1-1.2)
+		usb=$path
+		while [ "$usb" != / ] && [ ! -e "$usb/authorized" -o -e "$usb/bInterfaceNumber" ]; do
+			usb=$(dirname "$usb")
+		done
+		if [[ $path == */usb* ]] && [ -e "$usb/authorized" ] && [ -e "$usb/idVendor" ]; then
+			log "$dev: re-authorizing USB device $(basename "$usb") ($(cat "$usb/idVendor"):$(cat "$usb/idProduct"))"
+			echo 0 > "$usb/authorized"; sleep 2; echo 1 > "$usb/authorized"
+		elif drv=$(readlink -f "$path/driver") && [ -e "$drv/unbind" ]; then
+			name=$(basename "$path")
+			log "$dev: rebinding $name to $(basename "$drv")"
+			echo "$name" > "$drv/unbind"; sleep 2; echo "$name" > "$drv/bind"
+		else
+			log "$dev: no way to rebind $path"
+		fi
+	done
+	sleep 5
+	t 30 systemctl restart NetworkManager.service
+}
+
+reboot_allowed() {
+	[ "$REBOOT" = yes ] || [ -e /etc/wifi-watchdog.reboot ] || return 1
+	[ "$(cut -d. -f1 /proc/uptime)" -ge "$REBOOT_MIN_UPTIME" ]
+}
+
+if [ "$1" = --check ]; then        # one check, no action: exit 0 healthy, 1 not
+	if check; then echo "healthy (wifi devices: ${DEVS[*]:-none})"; else echo "unhealthy: $REASON"; exit 1; fi
+	exit 0
+fi
+
+FAIL=0
+log "started (interval ${INTERVAL}s, restart/rebind/reboot after $RESTART_AFTER/$REBIND_AFTER/$REBOOT_AFTER checks, reboot=$REBOOT)"
+while :; do
+	if check; then
+		[ "$FAIL" -gt 0 ] && log "recovered after $FAIL failed check(s)"
+		FAIL=0
+	else
+		FAIL=$((FAIL + 1))
+		log "unhealthy ($FAIL): $REASON"
+		if [ "$FAIL" -eq "$RESTART_AFTER" ]; then
+			evidence; restart_stack
+		elif [ "$FAIL" -eq "$REBIND_AFTER" ]; then
+			evidence; rebind_adapters
+		elif [ "$FAIL" -eq "$REBOOT_AFTER" ] && reboot_allowed; then
+			evidence; log "rebooting"; sync; systemctl reboot
+		elif [ "$FAIL" -ge "$REPEAT_AFTER" ]; then
+			log "still unhealthy, starting the recovery ladder again"
+			FAIL=0
+		fi
+	fi
+	sleep "$INTERVAL"
+done

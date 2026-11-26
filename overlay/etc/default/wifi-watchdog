@@ -1,0 +1,11 @@
+# restartOS Wi-Fi watchdog (/scripts/wifi-watchdog); see the comments there.
+# Counts are consecutive failed checks, one check every INTERVAL seconds.
+#INTERVAL=60
+#RESTART_AFTER=3        # restart wpa_supplicant + NetworkManager
+#REBIND_AFTER=5         # unbind/rebind the Wi-Fi adapter
+#REBOOT_AFTER=8         # reboot (only with REBOOT=yes)
+#REPEAT_AFTER=10        # start over if still broken
+#REBOOT=no              # or: touch /etc/wifi-watchdog.reboot
+#REBOOT_MIN_UPTIME=1800 # never reboot sooner than this after boot
+#EVIDENCE_DIR=/var/log/wifi-watchdog
+#EVIDENCE_KEEP=20

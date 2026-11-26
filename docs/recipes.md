@@ -115,6 +115,25 @@ to always becomes `system.img`.
   `.local` host on the corporate DNS shadows the live mDNS answer, and ssh goes to a dead
   address. Split-DNS `.local` names (corp.local) still resolve: nothing answers them over
   mDNS, so the lookup falls through to DNS.
+* **Wi-Fi recovery:** some adapters (seen on an MT7921U USB dongle) fail the AP's
+  group-key refresh, get deauthed (`Reason: 16=GROUP_KEY_HANDSHAKE_TIMEOUT`), and
+  wpa_supplicant then hangs in a kernel send. NetworkManager still says `connected`
+  and nothing reconnects until a reboot. Neither the newer MT7961 firmware
+  (`overlay-arm64`, 2026-02-24 build) nor power saving off
+  (`etc/NetworkManager/conf.d/wifi-powersave-off.conf`) nor `disable_usb_sg`
+  (`etc/modprobe.d/mt76.conf`) stops the drop, so `restartos-wifi-watchdog.service`
+  (`/scripts/wifi-watchdog`) recovers from it. It checks every minute, per Wi-Fi device
+  NM manages, using that device's current gateway, so it isn't tied to a network. Its
+  checks: wpa_supplicant answers a D-Bus ping, nmcli answers, a connected device has
+  carrier and can reach its gateway (ping, then arping), no device is stuck
+  connecting. Disconnected or radio-off Wi-Fi is left alone, and boxes without Wi-Fi
+  just idle. After 3 failed checks it restarts wpa_supplicant and NetworkManager.
+  After 5 it rebinds the adapter (a USB adapter is re-authorized). After 8 it reboots,
+  but only with `REBOOT=yes` in `/etc/default/wifi-watchdog` or
+  `/etc/wifi-watchdog.reboot`, and not within 30 min of boot. After 10 it starts over.
+  Evidence (nmcli/ip state, wpa_supplicant's kernel stack, dmesg, journal) goes to
+  `/var/log/wifi-watchdog/`. `/scripts/wifi-watchdog --check` checks once and makes no
+  changes.
 * **Locale:** set in `overlay/etc/locale.conf`; `/etc/default/locale` must stay a symlink
   to it — trixie's systemd tmpfiles rule replaces it with that symlink at every boot, so
   a plain file there is lost and the desktop session ends up without UTF-8.

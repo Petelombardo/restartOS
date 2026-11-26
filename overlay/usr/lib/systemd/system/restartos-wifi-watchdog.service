@@ -1,0 +1,12 @@
+[Unit]
+Description=restartOS Wi-Fi watchdog (recover wedged wpa_supplicant/NetworkManager)
+After=NetworkManager.service
+
+[Service]
+ExecStart=/scripts/wifi-watchdog
+SyslogIdentifier=wifi-watchdog
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
