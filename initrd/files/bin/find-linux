@@ -1,2 +1,54 @@
-PATH=$PATH:/bin
-blkid -U 2FA0-F622 || blkid -L restartos
+#!/bin/sh
+# Prints the restartOS boot media partition.
+#
+# Candidates are every partition with UUID 2FA0-F622 or label restartos. Old
+# restartOS media left on a box (eMMC, another stick) also matches, and booting
+# the new kernel with its stale system.img goes wrong, so when there are
+# candidates each one is mounted read-only and ranked:
+#   1. holds this kernel's modules image (system-modules-$(uname -r)[.$(uname -m)].img)
+#   2. holds a system.img
+#   3. anything else that matched
+# Ties keep blkid's order (the first match wins, as before).
+# Exit status: 0 = media with this kernel's modules image, 2 = only a weaker
+# candidate (scripts/usb then waits a little for better media to appear),
+# 1 = nothing found.
+PATH=$PATH:/bin:/sbin
+KVER=$(uname -r)
+ARCH=$(uname -m)
+MNT=/run/find-linux
+
+CANDS=""
+for d in $(blkid -o device -t UUID=2FA0-F622 2>/dev/null) $(blkid -o device -t LABEL=restartos 2>/dev/null); do
+	case " $CANDS " in *" $d "*) ;; *) CANDS="$CANDS $d" ;; esac
+done
+[ -n "$CANDS" ] || exit 1
+
+# rank <dev>: 1 = this kernel's modules image, 2 = system.img, 3 = neither or unmountable
+rank() {
+	r=3
+	mkdir -p $MNT
+	# noload: don't replay an ext journal just to look; vfat rejects it, so retry plain ro
+	if mount -o ro,noload "$1" $MNT 2>/dev/null || mount -o ro "$1" $MNT 2>/dev/null; then
+		if [ -f $MNT/system-modules-$KVER.$ARCH.img ] || [ -f $MNT/system-modules-$KVER.img ]; then
+			r=1
+		elif [ -f $MNT/system.img ]; then
+			r=2
+		fi
+		umount $MNT
+	fi
+	echo $r
+}
+
+BEST=""
+BESTRANK=4
+for d in $CANDS; do
+	r=$(rank "$d")
+	if [ "$r" -lt "$BESTRANK" ]; then
+		BEST=$d
+		BESTRANK=$r
+	fi
+	[ "$BESTRANK" -eq 1 ] && break
+done
+echo "$BEST"
+[ "$BESTRANK" -eq 1 ] && exit 0
+exit 2

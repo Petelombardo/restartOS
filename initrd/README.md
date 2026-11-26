@@ -35,12 +35,12 @@ sudo ./initrd/build-initrd <kernel version> [output]
 | `conf/modules` | squashfs, overlay, loop, ext4, vfat (+ nls_iso8859-1, nls_cp437, nls_utf8: vfat mounts fail on kernels where these are modules, e.g. the DGX Spark's), isofs, usb-storage, uas |
 | `conf/hooks/restartos` | copies the files below in, adds `pv`, util-linux `blkid` and `zramctl`, runs `patch-init` |
 | `files/patch-init` | patches `/init`: `root=USB`/`root=CDROM` search for the media instead of naming a device, and `/scripts/usb` is sourced after the boot script so its `mountroot()` always wins |
-| `files/scripts/usb` | `mountroot()`: waits up to 30s for the restartOS media (`find-linux`), mounts it at `/drive`, runs `loadsystem` and `common` |
+| `files/scripts/usb` | `mountroot()`: waits up to 30s for the restartOS media (`find-linux`), mounts it at `/drive`, runs `loadsystem` and `common`. If the only match lacks this kernel's modules image it keeps looking 10s more (old media on eMMC can appear before the real USB stick), then uses the best match |
 | `files/scripts/loadsystem` | sizes a tmpfs from free RAM (`memdisk=<MB>` on the kernel command line overrides), copies `system.img`, `system-modules-$(uname -r).img` and `static*.img` into it, loop-mounts them, orders the addon layers (`sort-packages`), mounts the overlay (upper/work in tmpfs) and makes it the root; the images stay visible read-only at `/mnt/boot`, the overlay at `/mnt/overlays` |
 | `files/scripts/sort-packages` | layer order: `static-addons-persistent` first, then each image's `scripts/order` (default 99) |
 | `files/scripts/common` | copies `version`/`changelog` from the media to `/etc` (and `board` to `/etc/restartos-board`, for the MOTD), unmounts it |
 | `files/scripts/cdrom` | the same from an ISO (`root=CDROM`) |
-| `files/bin/find-linux` | the media: `blkid -U 2FA0-F622` or `blkid -L restartos` |
+| `files/bin/find-linux` | the media: every partition with UUID `2FA0-F622` or label `restartos`, each mounted read-only and ranked: has `system-modules-$(uname -r).img` first, then has `system.img`, then the first match. Exit 0 = a partition with this kernel's modules image, 2 = only a weaker match, 1 = none. Old restartOS media left on a box no longer shadows the boot media |
 | `files/bin/find-cdrom`, `get-memory-default`, `totalmem` | helpers for the above |
 
 The boot media is any partition labelled `restartos` (the board `make` labels it

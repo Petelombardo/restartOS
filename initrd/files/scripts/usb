@@ -12,18 +12,42 @@ mountroot()
 	modprobe ext3
 	modprobe ext4
 	
-        COUNT=0
-        TIMEOUT=30
-        while [ $COUNT -lt $TIMEOUT ]
-        do
-                echo "Searching for restartOS ($COUNT of $TIMEOUT)"
-                DRIVE=$(find-linux)
-                COUNT=$((COUNT+1))
-                if [ ! "$DRIVE" == "" ]; then
-                        break
-                fi
-                sleep 1
-        done
+	# find-linux exits 0 for media holding this kernel's modules image. A weaker
+	# match (exit 2) may be old restartOS media on eMMC that shows up before the
+	# real USB stick, so keep looking for SETTLE more seconds before using it.
+	COUNT=0
+	TIMEOUT=30
+	SETTLE=10
+	WEAK=""
+	WEAKAT=0
+	DRIVE=""
+	while [ $COUNT -lt $TIMEOUT ]
+	do
+		echo "Searching for restartOS ($COUNT of $TIMEOUT)"
+		FOUND=$(find-linux)
+		RC=$?
+		COUNT=$((COUNT+1))
+		if [ $RC -eq 0 ] && [ -n "$FOUND" ]; then
+			DRIVE=$FOUND
+			break
+		fi
+		if [ -n "$FOUND" ]; then
+			if [ -z "$WEAK" ]; then
+				WEAKAT=$COUNT
+				echo "Found $FOUND, but it has no system-modules-$(uname -r).img; waiting up to ${SETTLE}s for other media"
+			fi
+			WEAK=$FOUND
+			if [ $((COUNT - WEAKAT)) -ge $SETTLE ]; then
+				break
+			fi
+		fi
+		sleep 1
+	done
+	if [ -z "$DRIVE" ] && [ -n "$WEAK" ]; then
+		echo "Using $WEAK (no partition has system-modules-$(uname -r).img)"
+		DRIVE=$WEAK
+	fi
+	echo "restartOS media: $DRIVE"
 
 	mkdir -p /drive
 	mount -t auto $DRIVE /drive || mount -t auto UUID=2FA0-F622 /drive || mount -t auto LABEL=restartos /drive || mount -t auto /dev/mmcblk1p1 /drive || echo "ERROR: COULD NOT MOUNT RESTARTOS...  "
