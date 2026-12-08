@@ -258,7 +258,9 @@ Current addons:
   `FOLDER/var/lib/containers`, `FOLDER/var/tmp`, `FOLDER/containers` → rootless storage;
   runtime dirs stay on tmpfs), then starts `restartos-podman.service`, which runs
   `FOLDER/podman/control-everything start|stop` (podman-compose on every
-  `FOLDER/podman/*/*.yml`, pihole last) after network-online with no start timeout —
+  `FOLDER/podman/*/*.yml`, pihole last) after network-online. The start may take `START_TIMEOUT` seconds
+  (podman.conf, default 120): then podman-services kills it and exits 0, so the unit
+  stays active and compose down still runs at shutdown (unit backstop 4min).
   restartos.service runs before the network and has a 120s limit. `TYPE=user` enables
   linger for restartos and runs compose rootless in its user session.
 

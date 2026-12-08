@@ -9,5 +9,7 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/scripts/podman-services start
 ExecStop=/scripts/podman-services stop
-TimeoutStartSec=infinity
+# podman-services limits the start itself (START_TIMEOUT in /etc/podman.conf, default
+# 120s) and still exits 0, so stop runs at shutdown; this is only a backstop.
+TimeoutStartSec=4min
 TimeoutStopSec=180
