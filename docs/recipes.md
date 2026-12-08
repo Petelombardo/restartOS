@@ -110,6 +110,11 @@ to always becomes `system.img`.
 * **cloud-guest-utils:** `growpart` grows a partition after its virtual disk is
   enlarged, and `ec2metadata` reads EC2 instance metadata. No maintainer scripts. GPT
   is resized with `sfdisk` (from `fdisk`), so gdisk, a Recommends, is left out.
+* **cron:** `cron.service` is enabled in `build`. Its `crontab` group comes from
+  sysusers.d and `/var/spool/cron/crontabs` (1730 root:crontab) from tmpfiles.d, and the
+  copy keeps `/usr/bin/crontab`'s setgid bit, so the recipe needs nothing else. Crontabs
+  live in RAM: `sudo make-persistent add /var/spool/cron/crontabs` (or `/etc/cron.d/...`)
+  to keep them.
 * **Name resolution:** `hosts: files mdns4_minimal [NOTFOUND=return] dns` (Debian's
   default). mDNS goes first: with DNS first, a stale DHCP-registered record for a
   `.local` host on the corporate DNS shadows the live mDNS answer, and ssh goes to a dead

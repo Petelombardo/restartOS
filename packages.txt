@@ -58,6 +58,9 @@ hexedit
 ncdu
 nano vim-tiny htop bash-completion figlet fastfetch kbd
 chrony haveged sysstat uuid
+# cron + crontab: crontab group (sysusers.d) and /var/spool/cron/crontabs (tmpfiles.d)
+# need no recipe work; crontabs live in RAM, so make-persistent them
+cron
 
 # mDNS: publish restartos.local, resolve other .local hosts
 avahi-daemon avahi-utils libnss-mdns
