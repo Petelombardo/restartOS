@@ -114,6 +114,15 @@ to always becomes `system.img`.
   `sgdisk -e` moves the backup GPT to the end of a cloned, larger disk. `zerofree`
   zeroes free blocks of an unmounted ext2/3/4 filesystem so VM images compact.
   No maintainer scripts or services.
+* **Machine identity:** `build` bakes a random `/etc/machine-id` into each system.img
+  (copy in `/usr/lib/restartos/image-machine-id`). At boot, `restartos-machine-id.service`
+  (`/scripts/set-machine-id`, before journald and udev) replaces it with one hashed from
+  the hardware serial (DMI product UUID, else device-tree `serial-number`), so it is
+  unique per box and survives image upgrades. That matters on boards whose Ethernet has
+  no burned-in MAC: systemd derives their MAC from the machine-id (`MACAddressPolicy=
+  persistent`), so a per-image id meant a new MAC and DHCP address after every
+  system.img. Left alone: an id that isn't the image's (make-persistent'ed or set by
+  hand), `systemd.machine_id=` on the kernel command line, hardware with no usable serial.
 * **cron:** `cron.service` is enabled in `build`. Its `crontab` group comes from
   sysusers.d and `/var/spool/cron/crontabs` (1730 root:crontab) from tmpfiles.d, and the
   copy keeps `/usr/bin/crontab`'s setgid bit, so the recipe needs nothing else. Crontabs

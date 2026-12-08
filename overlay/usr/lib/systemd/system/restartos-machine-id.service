@@ -1,0 +1,15 @@
+[Unit]
+Description=restartOS per-box machine-id from the hardware serial
+DefaultDependencies=no
+Before=systemd-journald.service systemd-udevd.service systemd-udev-trigger.service
+Before=sysinit.target restartos-hostname.service systemd-networkd.service NetworkManager.service
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/scripts/set-machine-id
+RemainAfterExit=yes
+StandardOutput=kmsg
+
+[Install]
+WantedBy=sysinit.target

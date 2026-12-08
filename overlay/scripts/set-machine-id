@@ -1,0 +1,47 @@
+#!/bin/bash
+# restartos-machine-id.service: give each box its own stable /etc/machine-id.
+#
+# build bakes one random machine-id into each system.img, so every box booting
+# that image shares it, and it changes with every new system.img. On boards
+# whose Ethernet has no burned-in MAC, systemd derives the MAC from the
+# machine-id (99-default.link MACAddressPolicy=persistent), so each system.img
+# upgrade gave the box a new MAC and a new DHCP address.
+#
+# This derives the machine-id from the hardware instead (x86: DMI product UUID;
+# ARM: device-tree serial number), so it is unique per box and the same across
+# image upgrades. It runs before journald and udev, so they and the NIC MAC see
+# the new one. It leaves /etc/machine-id alone when it no longer holds the
+# image's value (make-persistent'ed or set by hand), when systemd.machine_id= is
+# on the kernel command line, or when the hardware has no usable serial.
+
+IMAGE_ID=/usr/lib/restartos/image-machine-id
+
+grep -qw 'systemd.machine_id=[^ ]*' /proc/cmdline && exit 0
+current=$(cat /etc/machine-id 2>/dev/null)
+[ -r "$IMAGE_ID" ] && [ "$current" = "$(cat "$IMAGE_ID")" ] || exit 0
+
+usable() {        # not empty, not all one repeated character, not a known placeholder
+	local v=${1//[^0-9A-Za-z]/}
+	[ ${#v} -ge 8 ] || return 1
+	[ -n "${v//${v:0:1}/}" ] || return 1
+	case ${v,,} in 03000200040005000006000700080009|0123456789abcdef*|ffffffff*|deadbeef*) return 1 ;; esac
+}
+
+src=
+if v=$(cat /sys/class/dmi/id/product_uuid 2>/dev/null) && usable "$v"; then
+	src="dmi:${v,,}"
+elif v=$(tr -d '\0' < /proc/device-tree/serial-number 2>/dev/null) && usable "$v"; then
+	src="dt:$v"
+else
+	echo "no hardware serial: keeping the image's machine-id"
+	exit 0
+fi
+
+id=$(printf 'restartos-machine-id\n%s\n' "$src" | sha256sum | cut -c1-32)
+# shape it as a v4 UUID, as systemd does for the ids it generates
+id=${id:0:12}4${id:13:3}$(printf '%x' $(( (0x${id:16:1} & 0x3) | 0x8 )))${id:17}
+
+[ "$id" = "$current" ] && exit 0
+# /etc/machine-id is 0444 in the image; replace the file rather than write through it
+printf '%s\n' "$id" > /etc/machine-id.new && chmod 0444 /etc/machine-id.new &&
+	mv -f /etc/machine-id.new /etc/machine-id && echo "machine-id $id (from ${src%%:*})"

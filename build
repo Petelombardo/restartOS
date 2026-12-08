@@ -182,13 +182,17 @@ echo "== Machine identity"
 od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$R/etc/machine-id"
 echo >> "$R/etc/machine-id"
 chmod 0444 "$R/etc/machine-id"
+# kept so restartos-machine-id.service can tell the image's id from one the box set;
+# it swaps the image's id for one derived from the hardware serial at boot
+mkdir -p "$R/usr/lib/restartos"
+cp "$R/etc/machine-id" "$R/usr/lib/restartos/image-machine-id"
 
 echo "== Enabling units"
 systemctl --root="$R" set-default multi-user.target
 systemctl --root="$R" enable getty@tty1.service restartos.service restartos-shutdown.service \
 	NetworkManager.service systemd-resolved.service chrony.service haveged.service \
 	avahi-daemon.service restartos-hostname.service nfs-server.service \
-	restartos-wifi-watchdog.service cron.service
+	restartos-wifi-watchdog.service cron.service restartos-machine-id.service
 
 echo "== Building ld.so.cache"
 chroot "$R" /sbin/ldconfig
