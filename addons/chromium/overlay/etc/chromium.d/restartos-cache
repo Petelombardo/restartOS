@@ -1,0 +1,10 @@
+# restartOS runs from RAM (tmpfs), so Chromium's caches cost memory, not disk.
+# Turn off the HTTP disk cache (pages, images, media) and the JS code cache
+# that lives beside it: /dev/null can't hold a cache directory, so Chromium
+# goes to the network for each fetch. Pages still get Blink's normal in-memory
+# cache while they're open.
+# Here, not in launch-chromium, so it also covers installed-PWA launchers
+# (~/.local/share/applications/chrome-*.desktop run /usr/bin/chromium
+# directly) and links opened from other apps. Service-worker Cache Storage
+# (what makes PWAs work offline) lives in the profile and isn't affected.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disk-cache-dir=/dev/null --disk-cache-size=1 --media-cache-size=1"
