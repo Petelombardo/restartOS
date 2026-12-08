@@ -1,4 +1,4 @@
 #!/bin/sh
-# Cache flags live in /etc/chromium.d/restartos-cache (every chromium launch).
-exec chromium --ozone-platform=wayland \
-  --disable-accelerated-video-decode "$@"
+# Kept for the menu entry; all flags live in /etc/chromium.d/restartos-*
+# so they apply to every chromium launch, PWAs included.
+exec chromium "$@"

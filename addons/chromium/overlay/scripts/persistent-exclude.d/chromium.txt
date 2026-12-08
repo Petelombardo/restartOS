@@ -1,0 +1,15 @@
+# Chromium caches inside ~/.config/chromium (persistent): rebuilt on demand,
+# so make-persistent leaves them out. Site data (Service Worker, IndexedDB,
+# Local Storage) and PWAs are kept.
+/home/*/.config/chromium/GrShaderCache
+/home/*/.config/chromium/GraphiteDawnCache
+/home/*/.config/chromium/ShaderCache
+/home/*/.config/chromium/GPUPersistentCache
+/home/*/.config/chromium/component_crx_cache
+/home/*/.config/chromium/Crash Reports
+/home/*/.config/chromium/BrowserMetrics*
+/home/*/.config/chromium/*/GPUCache
+/home/*/.config/chromium/*/DawnGraphiteCache
+/home/*/.config/chromium/*/DawnWebGPUCache
+/home/*/.config/chromium/*/Code Cache
+/home/*/.config/chromium/*/Cache

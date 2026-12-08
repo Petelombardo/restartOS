@@ -242,6 +242,23 @@ update)
 	;;
 esac
 
+# Never save caches: addons list them in /scripts/persistent-exclude.d/*.txt,
+# one absolute path per line (shell globs allowed, spaces fine, # comments).
+# They'd only be rebuilt anyway, and the archive is loaded into RAM at boot.
+for list in /scripts/persistent-exclude.d/*.txt; do
+	[ -f "$list" ] || continue
+	while IFS= read -r pat; do
+		case "$pat" in ''|'#'*) continue ;; esac
+		OLDIFS=$IFS; IFS=$'\n'
+		for p in /tmp/squashtmp$pat; do
+			[ -e "$p" ] || [ -L "$p" ] || continue
+			echo "Leaving out cache ${p#/tmp/squashtmp}"
+			rm -rf -- "$p"
+		done
+		IFS=$OLDIFS
+	done < "$list"
+done
+
 cd /tmp/squashtmp/
 
 fail() {

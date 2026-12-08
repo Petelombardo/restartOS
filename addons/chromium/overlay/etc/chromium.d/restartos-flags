@@ -1,0 +1,14 @@
+# restartOS flags for every chromium launch: here rather than in
+# launch-chromium, because installed-PWA launchers
+# (~/.local/share/applications/chrome-*.desktop) run /usr/bin/chromium directly.
+
+# labwc is the only desktop.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform=wayland"
+
+# RK3588: the V4L2 hardware decoder crashed the GPU process when Zoom screen
+# shares arrived, and Chromium then dropped GPU acceleration entirely.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-accelerated-video-decode"
+
+# Cap the GPU shader caches (GPUCache, GrShaderCache, Dawn caches); they live
+# in ~/.config/chromium, which is tmpfs, i.e. RAM.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --gpu-disk-cache-size-kb=16384"

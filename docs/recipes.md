@@ -175,6 +175,9 @@ to always becomes `system.img`.
   `make-persistent update` refreshes everything in the archive; `update <path>...` refreshes
   only those (folders mirrored, so deletions carry over). `add` on a path that's already
   persistent does the same as `update <path>` (no duplicate persistent-dirs.txt entry).
+  Before every save it deletes paths listed in `/scripts/persistent-exclude.d/*.txt`
+  (absolute paths, globs allowed; addons ship their own list, e.g. chromium's shader and
+  code caches), so caches never end up in the archive, which is loaded into RAM at boot.
 * Never bake credentials into an image (claude login, pi `auth.json`/`mcp.json`,
   ssh keys): log in on the device and `make-persistent add` instead.
 
@@ -246,7 +249,7 @@ Current addons:
   `/usr/bin/clone-*` (links to `/scripts`, made by `build`, as are the
   `/usr/share/pixmaps/clone-*.png` icons) through `sudo -n`: both need root (raw
   disk reads/writes, swapoff, swappiness, udev).
-* **chromium** — bases system + labwc; chromium plus the v14 `launch-chromium` wrapper. The wrapper passes `--disable-accelerated-video-decode`: on RK3588 the V4L2 hardware decoder crashed the GPU process when Zoom screen shares arrived, and Chromium then dropped GPU acceleration entirely. Even with that, Zoom screen shares from some presenters still crashed it inside Mesa 25.0 Panfrost (`glTexImage2D` → `panfrost_ptr_unmap` → `util_copy_rect` writing past the buffer), so `overlay/etc/chromium.d/panfrost` exports `PAN_MESA_DEBUG=linear` (Debian's `/usr/bin/chromium` sources `/etc/chromium.d/*`); drop it once the base moves to a newer Mesa. `overlay/etc/chromium.d/restartos-cache` turns off the HTTP disk cache and JS code cache (`--disk-cache-dir=/dev/null`, sizes 1) because the cache would sit in tmpfs, i.e. RAM. It's a chromium.d drop-in rather than wrapper flags so installed-PWA launchers, which run `/usr/bin/chromium` directly, get it too; service-worker Cache Storage (PWA offline data) is unaffected.
+* **chromium** — bases system + labwc; chromium plus the v14 `launch-chromium` wrapper (now just `exec chromium`: all flags are in `overlay/etc/chromium.d/restartos-*`, which Debian's `/usr/bin/chromium` reads on every launch, so installed-PWA launchers that run `/usr/bin/chromium` directly get them too). `restartos-flags` sets `--ozone-platform=wayland`, caps the GPU shader caches with `--gpu-disk-cache-size-kb=16384`, and passes `--disable-accelerated-video-decode`: on RK3588 the V4L2 hardware decoder crashed the GPU process when Zoom screen shares arrived, and Chromium then dropped GPU acceleration entirely. Even with that, Zoom screen shares from some presenters still crashed it inside Mesa 25.0 Panfrost (`glTexImage2D` → `panfrost_ptr_unmap` → `util_copy_rect` writing past the buffer), so `overlay/etc/chromium.d/panfrost` exports `PAN_MESA_DEBUG=linear` (Debian's `/usr/bin/chromium` sources `/etc/chromium.d/*`); drop it once the base moves to a newer Mesa. `overlay/etc/chromium.d/restartos-cache` turns off the HTTP disk cache and JS code cache (`--disk-cache-dir=/dev/null`, sizes 1) because the cache would sit in tmpfs, i.e. RAM. Its service-worker Cache Storage (PWA offline data) is unaffected. `overlay/scripts/persistent-exclude.d/chromium.txt` keeps the shader, code, component and crash caches in `~/.config/chromium` out of `make-persistent` saves.
   `fonts-noto-cjk` gives Japanese/Korean/Chinese glyphs; `post-build` removes the Serif CJK faces (~51 MB), so CJK serif text falls back to Noto Sans CJK (~38 MB kept).
 * **ai** — git from debs; `post-build` copies Claude Code (native binary, auto-update
   off via `/etc/claude-code/managed-settings.json`) to `/opt/claude` and pi (+ its own
