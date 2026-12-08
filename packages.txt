@@ -40,6 +40,11 @@ lm-sensors
 # NFS server (and client: nfs-common, rpcbind). Export real disks, not the RAM root
 nfs-kernel-server
 
+# Boot-area cleanup before reinstalling grub: wipefs/blkdiscard (util-linux, above),
+# sgdisk --zap-all / -e (gdisk). zerofree: zero free blocks of an unmounted ext2/3/4
+# fs so VM disk images compact (then qemu-img convert, or fstrim/discard)
+gdisk zerofree
+
 # Recovery: testdisk (partition tables, NTFS boot sector; includes photorec),
 # nvme-cli/hdparm (drive health, secure erase), nwipe (disk wiping)
 testdisk nvme-cli hdparm nwipe
@@ -69,7 +74,7 @@ avahi-daemon avahi-utils libnss-mdns
 # fsfreeze). Not enabled: its udev rule starts it only when the VM has the
 # org.qemu.guest_agent.0 channel, so it never runs on bare metal.
 # cloud-guest-utils: growpart (grow a partition into a resized virtual disk),
-# ec2metadata. GPT uses sfdisk from fdisk, so gdisk isn't needed.
+# ec2metadata.
 qemu-guest-agent cloud-guest-utils
 
 # Network diagnostics (nmap without its NSE scripts, see collect.py); iperf3 server

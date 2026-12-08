@@ -108,8 +108,12 @@ to always becomes `system.img`.
   `etc/default/mdadm`. The monthly scrub and the mdmonitor mail timers aren't enabled
   (no MTA, and a live system rarely runs for a month).
 * **cloud-guest-utils:** `growpart` grows a partition after its virtual disk is
-  enlarged, and `ec2metadata` reads EC2 instance metadata. No maintainer scripts. GPT
-  is resized with `sfdisk` (from `fdisk`), so gdisk, a Recommends, is left out.
+  enlarged, and `ec2metadata` reads EC2 instance metadata. No maintainer scripts.
+* **gdisk, zerofree:** `sgdisk --zap-all` clears both GPTs and the protective MBR
+  (with `wipefs -a` and `dd` over the first MiB, for a clean grub reinstall);
+  `sgdisk -e` moves the backup GPT to the end of a cloned, larger disk. `zerofree`
+  zeroes free blocks of an unmounted ext2/3/4 filesystem so VM images compact.
+  No maintainer scripts or services.
 * **cron:** `cron.service` is enabled in `build`. Its `crontab` group comes from
   sysusers.d and `/var/spool/cron/crontabs` (1730 root:crontab) from tmpfiles.d, and the
   copy keeps `/usr/bin/crontab`'s setgid bit, so the recipe needs nothing else. Crontabs
