@@ -107,6 +107,15 @@ to always becomes `system.img`.
   so arrays keep their names whatever the per-machine hostname is) and
   `etc/default/mdadm`. The monthly scrub and the mdmonitor mail timers aren't enabled
   (no MTA, and a live system rarely runs for a month).
+* **Encrypted volumes (LUKS, BitLocker):** `cryptsetup` (`cryptsetup-bin` for the
+  command, `cryptsetup` for `cryptdisks_start`/`luksformat`) and `systemd-cryptsetup`
+  (the `/etc/crypttab` generator, `systemd-cryptenroll`). cryptsetup's preinst
+  creates an empty `/etc/crypttab`; that file is in `overlay/etc/crypttab`. Debian's
+  systemd masks the `cryptdisks` init scripts, so crypttab is handled by systemd
+  alone. Open by hand with `sudo cryptsetup open /dev/sdX1 name`; to unlock at boot,
+  add a crypttab line (with `nofail`, or a missing disk stalls boot) and
+  `make-persistent add /etc/crypttab` plus any key file. The root itself is never
+  encrypted: it is RAM.
 * **cloud-guest-utils:** `growpart` grows a partition after its virtual disk is
   enlarged, and `ec2metadata` reads EC2 instance metadata. No maintainer scripts.
 * **gdisk, zerofree:** `sgdisk --zap-all` clears both GPTs and the protective MBR

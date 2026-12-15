@@ -22,6 +22,11 @@ vlan net-tools iputils-arping
 
 # Storage
 e2fsprogs dosfstools ntfs-3g fdisk parted dmsetup lvm2 cryptsetup-bin sshfs kpartx
+# LUKS/dm-crypt: cryptsetup-bin has the cryptsetup command; cryptsetup adds
+# cryptdisks_start/stop and luksformat; systemd-cryptsetup unlocks /etc/crypttab
+# entries at boot (generator) and has systemd-cryptenroll (FIDO2/TPM2/PKCS#11 tokens).
+# Its sysinit.target.wants links ship in the package. Empty crypttab: overlay/etc/crypttab
+cryptsetup systemd-cryptsetup
 squashfs-tools
 # software RAID; arrays assemble at boot through its udev rules (etc/mdadm/mdadm.conf)
 mdadm
