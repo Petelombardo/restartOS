@@ -57,6 +57,8 @@ efibootmgr chntpw libhivex-bin wimtools
 
 # Tools
 rsync pv lz4 zstd xz-utils bzip2 unzip file psmisc lsof pciutils usbutils
+# JSON on the command line (curl ... | jq)
+jq
 # hex editor for disks and files (hexedit /dev/sdX)
 hexedit
 # disk usage browser
