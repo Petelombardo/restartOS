@@ -116,6 +116,15 @@ to always becomes `system.img`.
   add a crypttab line (with `nofail`, or a missing disk stalls boot) and
   `make-persistent add /etc/crypttab` plus any key file. The root itself is never
   encrypted: it is RAM.
+* **fio:** built from source by `scripts/build-fio`, not copied from Debian's package,
+  which links in Ceph, Gluster, RDMA, NFS, NBD and pmem libraries (about 8 MB more in
+  system.img). `build` runs the script first and installs `/builds/source/fio/<arch>/fio`
+  as `/usr/bin/fio`. Each architecture compiles its own on its build host. It's only
+  recompiled when the script changes or the host moves to another Debian release
+  (`scripts/build-fio -f` forces it); a failed compile stops the build. `apt upgrade`
+  doesn't update it: set `VERSION` and `SHA256` in the script. Local I/O engines only
+  (libaio, io_uring, psync, mmap, ...), no arithmetic in option values, and only the
+  `fio` command. Don't add `fio` to `packages.txt`: the libraries would come back.
 * **cloud-guest-utils:** `growpart` grows a partition after its virtual disk is
   enlarged, and `ec2metadata` reads EC2 instance metadata. No maintainer scripts.
 * **gdisk, zerofree:** `sgdisk --zap-all` clears both GPTs and the protective MBR

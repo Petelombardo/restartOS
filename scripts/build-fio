@@ -1,0 +1,95 @@
+#!/bin/bash
+# Build fio (disk benchmark) from source for the base image, for this host's
+# architecture. Debian's package links in Ceph, Gluster, RDMA, NFS, NBD and pmem
+# clients (about 8 MB more in system.img); this one only does local I/O.
+#
+# usage: scripts/build-fio [-f]     -f: rebuild even if nothing changed
+#
+# Output: $FIO_DIR/<arch>/fio (default /builds/source/fio). It's only rebuilt when
+# this script changes (version, flags, ...) or the host moves to another Debian
+# release. `build` runs it and installs the binary, so there's no need to run it
+# by hand.
+#
+# New version: set VERSION and SHA256 (compare the tarball with the fio-<version>
+# tag at github.com/axboe/fio), then rebuild system.
+set -e -o pipefail
+
+VERSION=3.43
+SHA256=6f57893c7a73d9ed72e9e2b6e15f136a99c137bd6a7645fdeeb4a40b3e9da78d
+URL=https://brick.kernel.dk/snaps/fio-$VERSION.tar.gz
+HOSTPKGS="gcc make curl libc6-dev libaio-dev zlib1g-dev"
+
+# --disable-native: without it fio is built with -march=native and can crash with
+# an illegal instruction on a CPU older than the build host's.
+# The rest are libraries configure would link in if it found their headers here.
+# --disable-lex: no flex/bison needed; only arithmetic in option values is lost.
+FLAGS="--prefix=/usr --disable-native --disable-lex --disable-numa --disable-rdma
+	--disable-rados --disable-rbd --disable-http --disable-gfapi --disable-pmem
+	--disable-libzbc --disable-xnvme --disable-isal --disable-isal64
+	--disable-libblkio --disable-libnfs --disable-dfs --disable-tcmalloc"
+# Everything the binary may link to; all of it is in the base (packages.txt)
+LIBS_OK='^(libaio|libz|libm|libmvec|libc|ld-linux[a-z0-9-]*)\.so\.'
+
+SELF=$(readlink -f "$0")
+FIO_DIR=${FIO_DIR:-/builds/source/fio}
+
+# From `sudo ./build`: compile as the user who ran sudo, not as root
+if [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != root ]; then
+	[ -d "$FIO_DIR" ] || install -d -o "$SUDO_USER" -g "$(id -g "$SUDO_USER")" "$FIO_DIR"
+	exec runuser -u "$SUDO_USER" -- env FIO_DIR="$FIO_DIR" "$SELF" "$@"
+fi
+
+ARCH=$(dpkg --print-architecture)
+OUT=$FIO_DIR/$ARCH
+KEY=$( { cat "$SELF"; echo "$ARCH"; . /etc/os-release; echo "$VERSION_ID"; } | sha256sum | cut -d' ' -f1)
+if [ "$1" != "-f" ] && [ -x "$OUT/fio" ] && [ "$(cat "$OUT/key" 2>/dev/null)" = "$KEY" ]; then
+	echo "   fio $VERSION ($ARCH): unchanged, using $OUT/fio"
+	exit 0
+fi
+
+MISSING=$(for p in $HOSTPKGS; do
+	dpkg-query -W -f='${db:Status-Status}\n' "$p" 2>/dev/null | grep -qx installed || echo "$p"
+done)
+if [ -n "$MISSING" ]; then
+	echo "Building fio needs packages this host doesn't have. Install them with:" >&2
+	echo "  sudo apt install $(echo $MISSING)" >&2
+	exit 1
+fi
+
+mkdir -p "$OUT"
+W=$(mktemp -d "$FIO_DIR/build.XXXXXX")
+trap 'rm -rf "$W"' EXIT
+TGZ=$FIO_DIR/fio-$VERSION.tar.gz
+if ! echo "$SHA256  $TGZ" | sha256sum -c --status 2>/dev/null; then
+	echo "   downloading $URL"
+	curl -fsSL --retry 3 -o "$W/src.tar.gz" "$URL"
+	echo "$SHA256  $W/src.tar.gz" | sha256sum -c --status || {
+		echo "$URL doesn't match SHA256 in $SELF" >&2; exit 1; }
+	mv "$W/src.tar.gz" "$TGZ"
+fi
+
+echo "   compiling fio $VERSION ($ARCH)"
+mkdir "$W/src"
+tar -xzf "$TGZ" -C "$W/src" --strip-components=1
+(cd "$W/src" && ./configure $FLAGS && make -j"$(nproc)" fio) > "$OUT/build.log" 2>&1 || {
+	tail -20 "$OUT/build.log" >&2
+	echo "fio didn't build: see $OUT/build.log" >&2
+	exit 1
+}
+strip "$W/src/fio"
+
+# Check it before it replaces the last good one
+EXTRA=$(readelf -d "$W/src/fio" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | grep -vE "$LIBS_OK" || true)
+[ -z "$EXTRA" ] || { echo "fio links to libraries it shouldn't: $(echo $EXTRA)" >&2; exit 1; }
+HAVE=$("$W/src/fio" --version)
+[ "$HAVE" = "fio-$VERSION" ] || { echo "built $HAVE, expected fio-$VERSION" >&2; exit 1; }
+ENGINES=$("$W/src/fio" --enghelp)
+for e in libaio io_uring psync mmap; do
+	grep -qw "$e" <<< "$ENGINES" || { echo "fio was built without the $e engine" >&2; exit 1; }
+done
+
+rm -f "$OUT/key"          # no key while the binary is being replaced
+install -m 0755 "$W/src/fio" "$OUT/fio.new"
+mv "$OUT/fio.new" "$OUT/fio"
+echo "$KEY" > "$OUT/key"
+echo "   built $OUT/fio ($(($(stat -c%s "$OUT/fio") / 1024)) KB)"

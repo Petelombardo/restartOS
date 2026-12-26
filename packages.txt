@@ -66,6 +66,9 @@ rsync pv lz4 zstd xz-utils bzip2 unzip file psmisc lsof pciutils usbutils
 jq
 # hex editor for disks and files (hexedit /dev/sdX)
 hexedit
+# fio (disk benchmark) is built from source by scripts/build-fio, without the Ceph and
+# Gluster libraries of Debian's package; these are the libraries it links to
+libaio1t64 zlib1g
 # disk usage browser
 ncdu
 # terminal multiplexer: sessions survive a dropped ssh connection (tmux attach)

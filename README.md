@@ -56,6 +56,7 @@ resolve.py collect.py  dependency closure and file lists from the host dpkg db
 addons/<name>/       packages.txt, bases, overlay/, post-build
 scripts/compress     squashfs an output tree   -> /builds/packages/<name>.img
 scripts/create-package  the engine behind build-addon
+scripts/build-fio    fio from source for the base (run by build, cached)
 scripts/restartos-env   loads local.conf for the scripts
 initrd/              initrd recipe (initramfs-tools hook + restartOS boot scripts)
 image/make           arm64 board image builder (run from a board dir)
@@ -75,7 +76,8 @@ dirs live there, and the scripts refer to it by that path.
 2. **Build tools:**
    ```
    sudo apt install git python3 rsync pv squashfs-tools openssl debootstrap \
-        parted kpartx dosfstools e2fsprogs qemu-system
+        parted kpartx dosfstools e2fsprogs qemu-system \
+        gcc make curl libc6-dev libaio-dev zlib1g-dev    # last line: to compile fio
    sudo apt install u-boot-tools        # arm64 boards (mkimage for uInitrd)
    sudo apt install xorriso isolinux syslinux-common grub-efi-amd64-bin \
         grub-pc-bin mtools ovmf         # amd64 ISO (ovmf: UEFI test in qemu)

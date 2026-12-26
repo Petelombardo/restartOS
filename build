@@ -35,6 +35,9 @@ R=$FINAL.building
 rm -rf "$R" "$WORK"
 mkdir -p "$R" "$WORK"
 
+echo "== fio (built from source)"
+"$HERE/scripts/build-fio"
+
 echo "== Resolving package closure"
 python3 "$HERE/resolve.py" $(cat "$HERE/packages.txt" $(ls "$HERE/packages-$ARCH.txt" 2>/dev/null) | grep -v '^#') > "$WORK/closure.txt"
 echo "   $(wc -l < "$WORK/closure.txt") packages"
@@ -58,6 +61,7 @@ if [ -d "$HERE/overlay-$ARCH" ]; then
 	cp -r --preserve=mode,timestamps "$HERE/overlay-$ARCH/." "$R/"
 	(cd "$HERE/overlay-$ARCH" && find . -mindepth 1) | while read -r p; do chown -h root:root "$R/$p"; done
 fi
+install -m 0755 -o root -g root "${FIO_DIR:-/builds/source/fio}/$ARCH/fio" "$R/usr/bin/fio"
 chmod 0440 "$R/etc/sudoers" "$R/etc/sudoers.d/"*
 for s in changeuser make-persistent package upgrade clone-source clone-target; do
 	ln -sfn "/scripts/$s" "$R/usr/bin/$s"
